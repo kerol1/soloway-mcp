@@ -100,7 +100,7 @@ const outputSchema = {
   passengers: z.number().int(),
   partial: z.boolean().describe('true if the search timed out before completing; results may be incomplete.'),
   booking_url: z.string().nullable().describe('soloway.com.ua/search deep-link (with utm) to complete the booking.'),
-  notes: z.array(z.string()).describe('Human-relayable caveats (past date, >6 pax clamp, partial, etc.).'),
+  notes: z.array(z.string()).describe('Human-relayable caveats (past date, >10 pax clamp, partial, etc.).'),
   trips: z.array(tripSchema),
   nearby_alternatives: z
     .array(nearbyAlternativeSchema)
@@ -118,7 +118,7 @@ const inputSchema = {
   from_city_id: cityIdInput.optional().describe('Exact numeric departure city id (from a prior disambiguation). Overrides "from".'),
   to_city_id: cityIdInput.optional().describe('Exact numeric arrival city id. Overrides "to".'),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe('Travel date YYYY-MM-DD (departure day, carrier-local).'),
-  passengers: z.number().int().min(1).max(config.SEARCH_MAX_PASSENGERS).default(1).describe('Total passengers. Search supports up to 10; the booking LINK caps at 6 (7+ → link clamped + note).'),
+  passengers: z.number().int().min(1).max(config.SEARCH_MAX_PASSENGERS).default(1).describe('Total passengers. Search supports up to 10; the booking LINK caps at 10 (11+ → link clamped + note).'),
   locale: z.enum(['uk', 'en']).default(config.DEFAULT_LOCALE).describe('Language for city/station names.'),
   sort: z.enum(['price', 'departure']).default('price').describe('Order by cheapest UAH-equivalent (default) or earliest departure.'),
   limit: z.number().int().min(1).max(config.SEARCH_MAX_RESULTS).default(config.SEARCH_MAX_RESULTS).describe('Max trips to return.'),
@@ -141,6 +141,14 @@ function discountRange(discounts: { percent: number }[]): { min: number; max: nu
   const percents = discounts.map((d) => d.percent).filter((p) => p > 0);
   if (percents.length === 0) return null;
   return { min: Math.min(...percents), max: Math.max(...percents) };
+}
+
+/**
+ * A trip an assistant may offer: booked or bought online. One sold only by the carrier's bank details needs a manager,
+ * so it is not listed here.
+ */
+export function sellsHere(raw: Pick<SearchTripResponse, 'sale_channels'>): boolean {
+  return raw.sale_channels.includes('BOOKING') || raw.sale_channels.includes('ONLINE');
 }
 
 function mapTrip(raw: SearchTripResponse, locale: Locale, passengers: number) {
@@ -166,8 +174,8 @@ function mapTrip(raw: SearchTripResponse, locale: Locale, passengers: number) {
       prices: raw.prices,
       comparable_price_uah: comparable,
       price_for_requested_pax: raw.passenger_prices?.[String(passengers)] ?? null,
-      booking_available: raw.booking_available,
-      purchase_available: raw.purchase_available,
+      booking_available: raw.sale_channels.includes('BOOKING'),
+      purchase_available: raw.sale_channels.includes('ONLINE'),
       free_seats: raw.free_seats,
       transfers: raw.transfers,
       transfer_note: raw.transfer_note,
@@ -286,7 +294,7 @@ async function verifyNearbyPair(plan: NearbyPairPlan, ctx: NearbyVerifyContext):
   }
 
   const bookable = trips.filter(
-    (trip) => trip.free_seats >= ctx.passengers && (trip.booking_available || trip.purchase_available),
+    (trip) => trip.free_seats >= ctx.passengers && sellsHere(trip),
   );
   if (bookable.length === 0) return null;
 
@@ -357,8 +365,8 @@ export function registerSearchTrips(server: McpServer): void {
         'cities to pick from — pass the chosen city_id via from_city_id/to_city_id. Each trip also lists the ' +
         'carrier\'s available passenger discounts (children by age, seniors, students, etc.) in carrier_discounts ' +
         'plus a quick discount_percent_range — surface these when listing options. Bookings complete on ' +
-        'soloway.com.ua, not here. Searches work for any party size, but the booking link supports at most 6 ' +
-        'passengers (the site cap) — for 7+ the link is clamped to 6 and a note is added. When NOTHING runs ' +
+        'soloway.com.ua, not here. Searches work for any party size, but the booking link supports at most 10 ' +
+        'passengers (the site cap) — for 11+ the link is clamped to 10 and a note is added. When NOTHING runs ' +
         'on the exact pair, the tool automatically verifies routes via bigger cities within ~60 km of the ' +
         'requested endpoints and returns confirmed ones in nearby_alternatives (each with substitution ' +
         'distances, trip count, cheapest price and its own booking link) — offer these instead of a bare ' +
@@ -420,6 +428,7 @@ export function registerSearchTrips(server: McpServer): void {
         }
 
         const mapped = result.trips
+          .filter(sellsHere)
           .map((raw) => mapTrip(raw, locale, passengers))
           .filter((m) => m.comparable !== null); // skip price-less trips
 
@@ -445,7 +454,7 @@ export function registerSearchTrips(server: McpServer): void {
           });
 
         const deep = buildDeepLink({ fromCityId: fromRef.city_id, toCityId: toRef.city_id, date: args.date, passengers, utmSource: args.utm_source });
-        if (deep.clamped) notes.push(`Live availability is shown for ${passengers} passengers; the booking link supports a maximum of 6 — split the party across two bookings or contact support.`);
+        if (deep.clamped) notes.push(`Live availability is shown for ${passengers} passengers; the booking link supports a maximum of 10 — split the party across two bookings or contact support.`);
         if (result.partial) notes.push('The search timed out before completing — results may be incomplete; try again for the full list.');
         if (droppedInvalid > 0) {
           logger.warn({ dropped: droppedInvalid, from: fromRef.city_id, to: toRef.city_id }, 'search.trips.dropped_invalid');

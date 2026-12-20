@@ -48,6 +48,8 @@ export interface DiscountTier {
   name: string | null;
 }
 
+export type SaleChannel = 'BOOKING' | 'ONLINE' | 'PAY_CARRIER';
+
 export interface SearchTripResponse {
   external_id: string; // "<providerId>:<tripId>"
   carrier: CarrierSummary;
@@ -55,8 +57,8 @@ export interface SearchTripResponse {
   arrival: TripStop;
   prices: TripPrice[];
   passenger_prices: Record<string, Money>; // keys are stringified pax counts ("1","2",...)
-  booking_available: boolean;
-  purchase_available: boolean;
+  /** The ways the site sells the trip; the tool answers with its own booking/purchase flags derived from it. */
+  sale_channels: SaleChannel[];
   free_seats: number;
   transfers: number;
   transfer_note: string | null;

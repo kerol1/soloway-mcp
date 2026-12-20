@@ -16,9 +16,15 @@ describe('buildDeepLink', () => {
     expect(clamped).toBe(false);
   });
 
-  it('clamps adults to 6 and flags clamped when passengers > 6', () => {
-    const { url, clamped } = buildDeepLink({ fromCityId: '1', toCityId: '2', date: '2026-07-01', passengers: 8 });
-    expect(new URL(url).searchParams.get('adults')).toBe('6');
+  it('passes a party of up to 10 through unclamped', () => {
+    const { url, clamped } = buildDeepLink({ fromCityId: '1', toCityId: '2', date: '2026-07-01', passengers: 10 });
+    expect(new URL(url).searchParams.get('adults')).toBe('10');
+    expect(clamped).toBe(false);
+  });
+
+  it('clamps adults to 10 and flags clamped when passengers > 10', () => {
+    const { url, clamped } = buildDeepLink({ fromCityId: '1', toCityId: '2', date: '2026-07-01', passengers: 12 });
+    expect(new URL(url).searchParams.get('adults')).toBe('10');
     expect(clamped).toBe(true);
   });
 

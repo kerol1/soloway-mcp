@@ -1,7 +1,7 @@
 import { config } from '../config.js';
 
-/** The site's booking page caps passengers at 6 (frontend useSearchQueryParams clamps adults). */
-export const DEEP_LINK_MAX_ADULTS = 6;
+/** The site's booking page caps passengers at 10 (frontend USER_PASSENGER_CAP; useSearchQueryParams clamps adults). */
+export const DEEP_LINK_MAX_ADULTS = 10;
 
 export interface DeepLinkParams {
   fromCityId: string;
@@ -15,12 +15,12 @@ export interface DeepLinkParams {
 
 export interface DeepLinkResult {
   url: string;
-  clamped: boolean; // true when passengers > 6 and the link was clamped
+  clamped: boolean; // true when passengers > 10 and the link was clamped
 }
 
 /**
  * Builds the soloway.com.ua/search deep-link. No per-trip URL exists — the search page is the
- * booking entry point. `adults` is clamped to 6 (site cap); when the requested party exceeds 6
+ * booking entry point. `adults` is clamped to 10 (site cap); when the requested party exceeds 10
  * the caller surfaces a note. utm_source defaults to "ai-assistant"; utm_medium is always
  * "ai-assistant" so referrals bucket into the existing GA4 channel.
  */
